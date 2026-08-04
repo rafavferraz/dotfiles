@@ -1,16 +1,25 @@
 {
   "permissions": {
     "allow": [],
+    "deny": [
+      "Workflow",
+      "Artifact",
+      "ScheduleWakeup",
+      "ReportFindings",
+      "EnterWorktree",
+      "ExitWorktree",
+      "CronCreate",
+      "CronDelete",
+      "CronList"
+    ],
     "defaultMode": "auto"
   },
+  "model": "sonnet",
   "statusLine": {
     "type": "command",
     "command": "bash ~/.claude/statusline-command.sh"
   },
-  "enabledPlugins": {
-    "clangd-lsp@claude-plugins-official": false
-  },
-  "effortLevel": "high",
-  "skipDangerousModePermissionPrompt": true,
-  "model": "claude-fable-5[1m]"
+  "enabledPlugins": {},
+  "effortLevel": "xhigh",
+  "skipDangerousModePermissionPrompt": true
 }
