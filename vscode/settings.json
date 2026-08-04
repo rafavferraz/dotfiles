@@ -70,11 +70,14 @@
     "files.exclude": {
         "**/.*": true
     },
+    "explorer.excludeGitIgnore": true,
     "workbench.activityBar.location": "hidden",
     "C_Cpp.default.cppStandard": "gnu++20",
     "makefile.configureOnOpen": true,
     "workbench.secondarySideBar.defaultVisibility": "hidden",
     "python.analysis.typeCheckingMode": "basic",
     "json.format.enable": false,
-    "breadcrumbs.enabled": false
+    "breadcrumbs.enabled": false,
+    "chat.titleBar.signIn.enabled": false,
+    "workbench.layoutControl.enabled": false
 }
