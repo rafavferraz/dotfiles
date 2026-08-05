@@ -96,13 +96,23 @@ fmt_tokens() {
   }'
 }
 
-# Tokens in/out — current context input tokens (incl. cache) and output
-# tokens from the most recent API response.
+# Tokens in / cumulative out. `context_window.total_output_tokens` is only
+# the most recent API response's output (not a session total), so it jumps
+# around turn to turn. Sum output_tokens across every assistant turn in the
+# transcript instead (deduping repeated log lines by message id).
 in_tokens=$(jq_num '.context_window.total_input_tokens')
-out_tokens=$(jq_num '.context_window.total_output_tokens')
+transcript_path=$(jq_str '.transcript_path')
+out_tokens=""
+if [ -n "$transcript_path" ] && [ -f "$transcript_path" ]; then
+  out_tokens=$(jq -n '
+    [inputs | select(.type == "assistant") | {id: .message.id, out: (.message.usage.output_tokens // 0)}]
+    | (reduce .[] as $x ({}; .[$x.id] = $x.out))
+    | [.[]] | add // 0
+  ' "$transcript_path" 2>/dev/null)
+fi
 tok_str=""
 if [ -n "$in_tokens" ] || [ -n "$out_tokens" ]; then
-  tok_str="${dim}in↓${reset} ${fg}$(fmt_tokens "${in_tokens:-0}")${reset} ${dim}out↑${reset} ${fg}$(fmt_tokens "${out_tokens:-0}")${reset}"
+  tok_str="${dim}in↑${reset} ${fg}$(fmt_tokens "${in_tokens:-0}")${reset} ${dim}out↓${reset} ${fg}$(fmt_tokens "${out_tokens:-0}")${reset}"
 fi
 
 # Context usage — fill gauge + used/window tokens. Carries the green → yellow
