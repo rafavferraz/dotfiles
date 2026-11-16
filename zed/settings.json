@@ -32,7 +32,7 @@
     "hide_hidden": true,
     "diagnostic_badges": false,
     "show_diagnostics": "all",
-    "hide_gitignore": true,
+    "hide_gitignore": false,
   },
   "tabs": {
     "git_status": true,

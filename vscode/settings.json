@@ -1,6 +1,7 @@
 {
     "json.schemas": [],
     "workbench.navigationControl.enabled": false,
+    "editor.fontSize": 13,
     "window.commandCenter": false,
     "claudeCode.preferredLocation": "panel",
     "editor.stickyScroll.enabled": false,
@@ -68,9 +69,12 @@
     },
     "files.autoSave": "afterDelay",
     "files.exclude": {
-        "**/.*": true
+        "**/.git": true,
+        "**/.DS_Store": true,
+        "**/__pycache__": true,
+        "**/.ruff_cache": true
     },
-    "explorer.excludeGitIgnore": true,
+    "explorer.excludeGitIgnore": false,
     "workbench.activityBar.location": "hidden",
     "C_Cpp.default.cppStandard": "gnu++20",
     "makefile.configureOnOpen": true,
@@ -79,5 +83,12 @@
     "json.format.enable": false,
     "breadcrumbs.enabled": false,
     "chat.titleBar.signIn.enabled": false,
-    "workbench.layoutControl.enabled": false
+    "workbench.layoutControl.enabled": false,
+    "workbench.settings.applyToAllProfiles": [
+
+
+    ],
+    "workbench.editorAssociations": {
+        "*.md": "vscode.markdown.editor"
+    }
 }
