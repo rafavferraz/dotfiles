@@ -20,6 +20,14 @@
   },
   "enabledPlugins": {},
   "effortLevel": "xhigh",
+  "modelSettings": {
+    "claude-fable-5-2": {
+      "effortLevel": "high"
+    },
+    "claude-opus-5-5": {
+      "effortLevel": "medium"
+    }
+  },
   "autoMemoryEnabled": false,
   "skipDangerousModePermissionPrompt": true
 }
