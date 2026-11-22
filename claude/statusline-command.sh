@@ -72,10 +72,10 @@ model=$(jq_str '.model.display_name' | sed 's/^[Cc]laude //; s/ (.*$//' | xargs)
 # Reasoning effort level — only emitted for models that expose it.
 effort=$(jq_str '.effort.level')
 
-# Fill gauge for the context segment: "$1"=percent, "$2"=color for the
-# filled cells (▓); empty cells (░) are always dim grey. One cell is 25%, so
-# a fill under 12.5% rounds to an empty gauge.
-BAR_W=4
+# Fill gauge for the context and usage segments: "$1"=percent, "$2"=color
+# for the filled cells (▓); empty cells (░) are always dim grey. One cell is
+# 20%, so a fill under 10% rounds to an empty gauge.
+BAR_W=5
 bar() {
   echo "$1 $BAR_W" | awk -v f="$2" -v d="$dim" '{
     filled = int($1 * $2 / 100 + 0.5)
@@ -136,6 +136,33 @@ else
   ctx_str="$(bar 0 "$dim")${reset}"
 fi
 
+# Usage limits — the 7-day window (present only for subscription
+# plans, and only once the window has started). Fill gauge in the context
+# colour ramp, the used percent, then the time until the window resets.
+ramp() {
+  if   [ "$1" -ge 85 ]; then printf '%s' "$red"
+  elif [ "$1" -ge 70 ]; then printf '%s' "$orange"
+  elif [ "$1" -ge 50 ]; then printf '%s' "$yellow"
+  else printf '%s' "$green"
+  fi
+}
+fmt_left() {
+  local secs=$(( $1 - $(date +%s) ))
+  [ "$secs" -lt 0 ] && secs=0
+  if   [ "$secs" -ge 86400 ]; then printf '%dd%dh' $((secs / 86400)) $((secs % 86400 / 3600))
+  elif [ "$secs" -ge 3600 ];  then printf '%dh%02dm' $((secs / 3600)) $((secs % 3600 / 60))
+  else printf '%dm' $((secs / 60))
+  fi
+}
+limits_str=""
+week_pct=$(jq_num '.rate_limits.seven_day.used_percentage')
+if [ -n "$week_pct" ]; then
+  week_pct=$(echo "$week_pct" | awk '{ printf "%.0f", $1 }')
+  limits_str="$(bar "$week_pct" "$(ramp "$week_pct")")${reset} ${dim}${week_pct}%${reset}"
+  week_reset=$(jq_num '.rate_limits.seven_day.resets_at')
+  [ -n "$week_reset" ] && limits_str+=" ${dim}· $(fmt_left "${week_reset%.*}")${reset}"
+fi
+
 # Assemble with Gruvbox colors
 out=""
 out+="${yellow}${short_cwd}${reset}"
@@ -144,5 +171,6 @@ out+="${aqua}${git_branch}${reset}"
 [ -n "$effort" ] && out+=" ${dim}${effort}${reset}"
 [ -n "$tok_str" ] && out+="  ${tok_str}"
 out+="  ${ctx_str}"
+[ -n "$limits_str" ] && out+="  ${limits_str}"
 
 printf '%b' "$out"
