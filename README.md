@@ -11,6 +11,7 @@ Personal configuration files for Linux (Ubuntu/Debian) machines.
 - **yazi** — file manager config + theme
 - **zed** — editor settings
 - **claude** — Claude Code settings
+- **agent-skills** — shared personal skills symlinked to Antigravity, Claude Code, and Codex
 - **scripts** — setup and utility scripts
 
 ## New machine setup
