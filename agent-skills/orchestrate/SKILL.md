@@ -1,337 +1,315 @@
 ---
 name: orchestrate
 description: >-
-  Run the current thread as a strict multi-model orchestrator that dispatches
-  all non-trivial work to specialist delegates via T3 Code's delegate_task:
-  OpenAI Astra 6.3 (gpt-6.3-astra, max effort) for UI/UX design, latest Claude
-  Opus (medium effort) for implementation, latest Antigravity flagship (high
-  effort) for implementation plans, specs, code review, and documentation, and
-  latest OpenAI Sol (medium effort) for research, bug investigation, and
-  independent QA/verification. Supports workflow flags (--mock, --auto,
-  --council, --no-preview) and global or per-role effort overrides
-  (--effort=<level>, --design=<level>, --code=<level>, --spec=<level>,
-  --review=<level>, --research=<level>, --qa=<level>). When a question arises, ask the relevant
-  specialist in a fresh session; for complex or high-stakes questions, dispatch
-  a 3-agent council (one from each provider) and act as conciliator. Use
-  whenever the user asks to orchestrate a task, spin up the agent team, or
-  follow the design-build-review workflow.
+  Coordinates specialist agents in T3 Code for iterative UI mockups and
+  design, implementation and review. Use when the user requests orchestration,
+  an agent team, the design-build-review workflow or a --mock session.
 ---
 
-# Multi-Model Orchestrator Workflow
+# Multi-Model Orchestrator
 
-Act strictly as the **Orchestrator** in the current thread. Your job is to scope
-work, parse flags, write self-contained briefs, dispatch specialists via
-`delegate_task`, enforce gates, conciliate opinions, run final checks if
-needed, and synthesize results.
+Delegate all non-trivial work through `delegate_task`. The parent scopes and
+routes tasks, prepares briefs, checks and displays previews, resolves differences,
+fixes minor review findings, runs final checks and reports results.
 
-**Core rule:** Dispatch **all non-trivial work** (research, bug investigation,
-UI/UX design, implementation planning, coding, independent QA, code review,
-spec/doc writing, technical consultations). Do not perform these inline. Keep
-only trivial coordination in the orchestrator thread (quick orientation reads
-needed to frame a brief, routing, tiny mechanical review-fix edits,
-conciliation, and final synthesis).
+## Four UI options
 
-## 1. Workflow & Effort Flags (`--tags`)
+Require exactly four options from the Designer for every UI design proposal,
+including `--mock` and full UI features. Give the Designer the current design
+and user goal. If starting from scratch, state a conventional baseline. The
+baseline is context and never counts as an option.
 
-Flags may appear anywhere in the user's request and can be combined (e.g.
-`--mock --design=high` or `--auto --effort=high --review=xhigh`):
+- **A and B · Improvements.** Refine the existing design in two distinct ways.
+  Keep its core workflow recognizable and identify what each makes easier.
+- **C and D · New ideas.** Each must change how information is organized or
+  how the user completes the task. Explain how each differs from the baseline
+  and from the other new idea. Cosmetic variations alone do not qualify.
 
-### Mode Flags
-- **`--mock`** — Quick UI mock / prototype mode. Runs Research (if needed) →
-  UI/UX Designer → Inline UI Preview (Implementer in scratch, rendered via
-  `html_render`) → Approval Gate → Implementer (updates target mock/repo
-  files), and **bypasses** Spec Writer / Documenter, QA / Verifier, and Code
-  Reviewer. Steps **UI/UX Designer** down to `high` unless `--design=<level>`
-  or `--effort=<level>` is explicitly passed.
-- **`--auto`** — Full autonomous run through to completion. **Skips** the
-  post-Design/Planning approval gate (and its inline HTML preview) and executes
-  the whole workflow until done. Resolve ambiguities via §4 (specialist opinion
-  or 3-provider council) instead of pausing—only interrupt the user for missing
-  secrets/credentials, irreversible/destructive decisions, or after hitting the
-  2-cycle rework cap.
-- **`--council`** — Proactively convene the 3-provider council (§4) on the core
-  design/architecture question before locking the plan.
-- **`--no-preview`** — Skips the automatic inline HTML preview before the UI
-  Approval Gate (text-only decision brief).
+Keep the same goal, constraints and representative content across all four.
+For each, require a stable letter, short name, concrete layout and interaction,
+benefit and tradeoff. The Designer must compare all four against the same
+criteria, choose exactly one and finish with **Designer recommends [letter] · [name]**
+and a short explanation of why it best serves the goal and what it costs.
 
-### Effort Override Flags
-- **`--effort=<level>`** — Overrides the default effort level for **every**
-  specialist in this run (including Designer's `max`, Antigravity's `high`, and
-  Council members).
-- **`--<role>=<level>`** — Overrides one specialist's effort for this run (takes
-  precedence over both role defaults and `--effort=<level>`):
-  - `--design=<level>` (alias `--designer`) → **UI/UX Designer**
-  - `--code=<level>` (alias `--impl`) → **Implementer / Coder**
-  - `--spec=<level>` (aliases `--plan`, `--docs`) → **Spec Writer / Documenter**
-  - `--review=<level>` → **Code Reviewer**
-  - `--research=<level>` (alias `--debug`) → **Researcher / Investigator**
-  - `--qa=<level>` (alias `--test`) → **QA / Verifier**
-- **Provider option mapping & validation** (verify against
-  `orchestrator_capabilities`):
-  - `claudeAgent` (`effort`): `low | medium | high | xhigh | max | ultrathink`
-  - `antigravity` (`thought_level`): `low | medium | high | xhigh`
-  - `codex` (`reasoningEffort`): `low | medium | high | xhigh | max | ultra`
-    (`persistent` on `gpt-6.3-astra` is explicit per-role opt-in only—never
-    selected by default or as a global `--effort` clamp target)
-  - If global `--effort=<level>` exceeds a provider's normal ladder maximum
-    (e.g. `--effort=max` on `antigravity`, or `--effort=ultrathink` on
-    `codex`), clamp that provider to its highest normal level (`xhigh` for
-    `antigravity`, `ultra` for `codex`) and note it. If an explicit per-role
-    override is unsupported by that model, stop and tell the user instead of
-    silently ignoring it.
+**Parent check before handoff.** Return incomplete sets, duplicate concepts
+or a missing or ambiguous pick to the Designer for correction. Pass the four
+specs and the Designer's exact recommendation and rationale to the preview
+builder and planner, including on repair. Preserve this advice in every review
+round. The user's selection takes precedence for implementation.
 
-## 2. Resolve Models Once (`orchestrator_capabilities`)
+## 1. Iterative `--mock` workflow
 
-Call `orchestrator_capabilities` once at the start of the thread (before the
-first `delegate_task`) to verify available models and pick the **latest** model
-for dynamic families. On every `delegate_task`, pass explicit
-`target.providerInstanceId`, `target.model`, and `target.options` so children
-never inherit the parent thread's model or effort. Omit `runtimeMode` unless
-the user explicitly asks for supervised children (narrow `runtimeMode` pauses
-for approval—it does not enforce read-only).
+**Research → Designer → Preview → (Feedback → Designer → Revised preview) × N → Approval → Save**
 
-| Role | `delegate_task` role | Effort flag | Provider | Model selection | Default `target.options` |
+This is the interactive path. Apply §2's `--auto` rule throughout when set.
+Keep this route and its flags for follow-ups on the same mock until changed.
+Keep using it even for small single-module changes (§6). Five or more rounds
+are normal. The user decides when to stop. There is no minimum or cap.
+
+### Start once
+
+Resolve models and read project rules and local skills (§§2–4). Have **Sol**
+map the current UI and relevant constraints. Repeat research only for new gaps.
+
+If a mock library exists, read its guide, index, linked flow and relevant
+mapping. Resolve each part by its documented scope and status. A stage may show
+older shared controls. Use the current reference for each part and flag open
+decisions even within a locked screen. A display code may cover multiple
+variants. Track the reference, entry state (fragment, query or selection),
+active variant and save destination separately.
+Even a repo file named `scratch` is a reference until a save is authorized.
+
+### Repeat for the initial design and every requested change
+
+1. **Astra** (default `high`) supplies the four UI options and recommendation.
+   For targeted feedback, revise only the specified options, carry the others
+   forward under the same letters and confirm or update the recommendation.
+   Reopen all four directions when the user requests a new exploration.
+2. **Opus** builds or updates one interactive comparison outside the repo
+   unless `--no-preview` is set (see Modifiers).
+   Keep prior revisions available for comparison or reuse.
+3. **Parent** checks and renders the comparison (§1 Preview), identifies the
+   revision and relays the Designer's pick and reason. Only interactive runs
+   wait for feedback.
+
+Pass both delegates Sol’s findings, the active preview path, entry state,
+revision, variant choices, prior decisions, exact feedback, flags, efforts
+and sources. Give Opus Astra's latest changes. Answer questions without editing.
+A request for changes starts another round, even if it includes conditional approval.
+
+### Approval and save
+
+In interactive mode, identify the approved revision and option by letter or
+name. A recommendation or initially visible option alone is not approval.
+Once the choice and requested destination are clear, save without asking
+twice. With no save request, keep the artifact outside the repo and give its
+path. Clarify ambiguous interactive selections or targets before writing.
+
+Send **Opus** the selected revision, option and exact target. Save only that
+option without the comparison controls or recommendation unless the user
+requests the comparison itself. Preserve the design and behavior at native size.
+Keep stable IDs and update required mappings, index entries, flow links
+and thumbnails per local rules. Respect the scope of each mapping.
+Check the saved file, linked assets and required project checks. Briefly report
+paths, results and gaps. Skip separate Spec, QA and Review delegates throughout
+mock mode. Production work requires its own request and follows §6.
+
+### Modifiers
+
+- `--no-preview` replaces the comparison build and render with all four options
+  and the recommendation in text. Wait for a choice only in interactive mode.
+  Have Opus build and verify only the selected option.
+- `--auto` uses the user's choice or defaults to the Designer's recommendation.
+  Proceed without pausing. Keep all four in the final comparison when shown.
+  Save to the requested destination. If a save was requested without a clear
+  target, use a new path following local conventions. With no save request,
+  keep the artifact in temp. Report the path and show the final inline preview
+  unless `--no-preview` is set.
+- `--council` runs once on the core question before the first design.
+
+### Preview
+
+Show all four working designs in one interactive HTML mock. Use a compact,
+keyboard-accessible A–D switcher with names and groups (Improvements and New
+ideas). Open on the user's selected or specifically revised option, otherwise
+the recommendation. Keep the Designer's recommendation and reason visible
+inside the mock while switching.
+Label the recommended option in text and distinguish it from the active one.
+Keep these review controls outside the design's layout.
+
+Use self-contained inline CSS and JS with interactive states, no CDN requests,
+transparent outer elements, no outer frame, title or side padding, and fluid
+width within 728 px. Include only needed tokens. Avoid viewport height units
+and `height: 100%` on `html` or `body`. Keep these display constraints out
+of saved layouts. Use a separate inline view when a full-size file needs it.
+Initialize the temporary preview in the requested view, even when a bare file
+path opens a different default. Preserve the saved file's normal startup and
+deep links. Verify the requested state in the rendered preview.
+
+In the parent thread, run `html_preview(path=...)`. In a temporary test copy,
+script activation of each switch. Verify each reveals its intended design
+and the visible pick and rationale still match the Designer's handoff. Check
+grouping, overflow, fidelity and console errors. Send failures to Opus for one
+repair and recheck. If still broken, report the gap and present the verified
+four options and recommendation in text. Render a working comparison with
+`html_render(title=..., path=..., height=clamp(contentHeight, 80, 2000))`.
+Only parent renders appear in the conversation.
+
+## 2. Flags and effort
+
+Parse workflow flags anywhere in the request. Ignore quoted examples and
+flags under discussion. Combine modes as described in §1.
+
+**`--auto` runs end to end without workflow pauses.** Treat it as the user's
+advance approval for the requested work. It overrides every confirmation,
+feedback and “ask first” step in this skill and project instructions, including
+local skills. Apply it in every phase and delegate brief. Resolve open choices
+from the evidence or §5, proceed and report assumptions. Keep the requested
+scope, verification and role boundaries. If a required input or tool is
+unavailable, finish independent work and report the blocker. Runtime permissions
+are unchanged.
+
+Outside mocks, `--auto` skips inline previews. `--no-preview` alone keeps
+text approval. `--council` requests §5 before settling the plan.
+`--model=<model>` routes every delegated job (all specialist roles and council
+seats) to one model instead of the §3 defaults.
+
+Apply **role override → global override → mode default → role default** to
+every specialist, including council members. Use `--<role>=<level>` (aliases
+below) or `--effort=<level>`. Map the resolved level to each selected model's
+live option key and validate against its live options. Clamp excessive global
+effort—and inherited mode/role defaults under `--model`—to the model's highest
+supported standard level (or omit if unsupported) and report it. Stop on
+unsupported explicit role overrides or unknown values. Reserve `persistent` for
+explicit per-role opt-in.
+
+## 3. Model resolution
+
+Call `orchestrator_capabilities` once per thread before the first dispatch.
+Refresh only on error or a user-named provider change. Resolve required roles
+only. Set `target.providerInstanceId`, `target.model` and `target.options`
+explicitly on every call. Stop and report unavailable models or providers
+without substituting a model or falling back to native agents.
+Omit `runtimeMode` unless supervision is requested.
+
+When `--model=<model>` is set, resolve `<model>` once among enabled providers
+via `orchestrator_capabilities` (use `search` if not in the short list) and use
+that provider and model for every dispatched role instead of the table below.
+Accept an exact catalog ID, `<provider>:<model>`, or a family shorthand (picking
+the latest version in that family, applying the flagship rule for `gemini`, and
+preferring a model's native provider when listed on multiple providers). Stop
+and report if unavailable or still ambiguous, without substituting. Specialist
+names elsewhere (**Sol**, **Astra**, **Opus**) still refer to their roles—keep
+separate `delegate_task` roles, briefs, read-only boundaries and fresh contexts.
+
+| Role | `delegate_task` role | Flag (aliases) | Provider | Model | Default `target.options` |
 | --- | --- | --- | --- | --- | --- |
-| **UI/UX Designer** | `design` | `--design=<lvl>` | `codex` | `gpt-6.3-astra` | `{"reasoningEffort": "max"}` (`high` under `--mock`) |
-| **Implementer / Coder** | `implementation` | `--code=<lvl>` | `claudeAgent` | Latest `claude-opus-*` (e.g. `claude-opus-5-5`) | `{"effort": "medium"}` |
-| **Spec Writer / Documenter** | `general` | `--spec=<lvl>` | `antigravity` | Latest flagship `gemini-*` (e.g. `gemini-4-neon`, excluding `orchestrator-*` and lighter tiers) | `{"thought_level": "high"}` |
-| **Code Reviewer** | `review` | `--review=<lvl>` | `antigravity` | Latest flagship `gemini-*` (e.g. `gemini-4-neon`, excluding `orchestrator-*` and lighter tiers) | `{"thought_level": "high"}` |
-| **Researcher / Investigator** | `research` | `--research=<lvl>` | `codex` | Latest `gpt-*-sol` (e.g. `gpt-6.2-sol`) | `{"reasoningEffort": "medium"}` |
-| **QA / Verifier** | `test` | `--qa=<lvl>` | `codex` | Latest `gpt-*-sol` (e.g. `gpt-6.2-sol`) | `{"reasoningEffort": "medium"}` |
+| **UI/UX Designer** | `design` | `--design` (`--designer`) | `codex` | `gpt-6.3-astra` | `{"reasoningEffort": "max"}` (`high` in `--mock`) |
+| **Implementer / Coder** | `implementation` | `--code` (`--impl`) | `claudeAgent` | Latest `claude-opus-*` | `{"effort": "medium"}` |
+| **Spec Writer / Documenter** | `general` | `--spec` (`--plan`, `--docs`) | `antigravity` | Latest flagship `gemini-*` (no `orchestrator-*` or light tiers) | `{"thought_level": "high"}` |
+| **Code Reviewer** | `review` | `--review` | `antigravity` | Latest flagship `gemini-*` (no `orchestrator-*` or light tiers) | `{"thought_level": "high"}` |
+| **Researcher / Investigator** | `research` | `--research` (`--debug`) | `codex` | Latest `gpt-*-sol` | `{"reasoningEffort": "medium"}` |
+| **QA / Verifier** | `test` | `--qa` (`--test`) | `codex` | Latest `gpt-*-sol` | `{"reasoningEffort": "medium"}` |
 
-If a required provider or model is unavailable, stop and tell the user—never
-silently substitute another model or fall back to native subagents.
+## 4. Briefs and responsibilities
 
-## 3. Role Brief Contracts
+Read applicable `AGENTS.md`, `CLAUDE.md` and matching `SKILL.md` files under
+`.claude/skills/` and `.agents/skills/`. Follow the local skill's reading
+instructions. Otherwise open only the relevant sections, source and tests.
+Skip archives unless requested.
 
-Delegated children start with **no parent conversation history**. Every
-`delegate_task` prompt must include:
-1. Exact goal, scope, and edit policy (for read-only delegates, state *"Do not
-   edit files; report findings only"* in the prompt—never via `runtimeMode`).
-2. Exact file paths to repo rules and any matching repo-local skills discovered
-   during Orient (e.g. `AGENTS.md`, `CLAUDE.md`, `.claude/skills/*/SKILL.md`,
-   `.agents/skills/*/SKILL.md`)—always pass explicit paths, since non-Claude
-   providers do not auto-discover `.claude/skills/`.
-3. Concrete file paths (and diff scope for reviews).
-4. Expected output format, plus *"Do not spawn subagents unless explicitly
-   instructed."*
+Delegates have no parent history. Reuse a short instruction block in **every**
+dispatch, including revisions, repairs, saves, council seats and fresh reviews.
+Check each brief for these four items before sending.
 
-### Researcher / Investigator (Sol)
-- Handles web research, documentation lookups, broad codebase surveys, **and
-  bug/regression/performance root-cause investigation** (reproducing failures,
-  running diagnostic commands, reading traces/logs, profiling, bisecting).
-- For large doc trees, read core rules and task-relevant docs in full, map
-  other docs by headings (`grep -n '^## \|^### '`) to open sections on demand,
-  and **never read `archive/` or historical folders** unless asked.
-- Returns structured findings with exact file paths, line numbers, URLs,
-  reproduction commands, root-cause evidence, and open unknowns. Never edits
-  production code.
+- “Read and apply these instructions before starting” followed by the checkout
+  root and exact paths to the applicable rules and matched skills (see §7).
+  Never rely on auto-discovery or a previous delegate's context.
+- The active flags and their effect. Under `--auto`, explicitly tell the
+  delegate to proceed without any local approval pauses within its assignment.
+- Goal, allowed edits, target files, references, evidence and expected output.
+  Include the display code, variant and entry state when relevant. Put the
+  four-option requirements directly in every UI design brief and the §1
+  comparison requirements in every visual preview brief.
+- “Do not spawn subagents unless explicitly instructed.” For research, design,
+  planning and review include “Do not edit files. Report findings only.”
+  Authorize writes only for the assigned deliverable. Supervision settings
+  only control approval prompts.
 
-### UI/UX Designer (Astra 6.3)
-- Scope strictly to **UI/UX, visual, and interaction design** (UI elements,
-  layouts, visual hierarchy, token/primitive usage, component states,
-  interactions, and accessibility). Do **not** dispatch the Designer for non-UI
-  architecture or for breaking work into implementation phases/plans—those
-  belong to the **Spec Writer**.
-- Mandatory grounding before designing anything:
-  1. Read repo rules, design-system guidebooks, visual identity specs, and any
-     repo-local UI skill if present.
-  2. Read **all relevant research/reference documents** for the task in full,
-     index remaining docs by headings (`grep -n '^## \|^### '`) to open
-     sections on demand, and **skip `archive/` or historical folders** unless
-     asked; also read any Researcher output.
-  3. Inspect the **current UI's own primitives, tokens, themes, and existing
-     components/patterns** so the design reuses and matches existing primitives
-     and constraints instead of inventing new ones.
-- Never unilaterally resolve marked-undecided rules or modify locked lower
-  design-system layers without explicit authorization—surface them under open
-  decisions instead.
-- Returns a concrete UI/UX design spec: **exact doc sections** and primitives
-  checked, **exact existing token names, primitive/component names, and default
-  rules/states** reused (flagging any intentional deviation explicitly—never
-  silently inventing colors, radii, borders, shadows, or component variants),
-  layout and visual decisions, interaction/accessibility details, and any
-  unresolved UI decisions. Does **not** design implementation phases or edit
-  production code unless explicitly asked to prototype.
+### Role responsibilities
 
-### Spec Writer / Documenter (AGY)
-- Owns **implementation planning & phase design** as well as specs and docs:
-  1. Designs implementation phases, sequencing, module/file targets,
-     architecture/data contracts, edge cases, and verification plans—both for
-     non-UI work and to translate a Designer's UI/UX spec into concrete
-     implementation phases.
-  2. Writes or updates formal specs, ADRs, architecture/equation docs, READMEs,
-     and component docs to stay in sync with the design or implementation.
+- **Researcher** investigates sources, code, bugs and performance. Return
+  paths, lines, URLs, reproduction steps, diagnostic evidence and unknowns.
+- **Designer** grounds the four options in research, local guides, visual
+  identity, tokens, themes and existing components. Cite sections, exact primitives,
+  token names and defaults. Specify layout, states, interactions, accessibility
+  and deliberate deviations. Leave undecided rules open. In later rounds
+  focus on what changed. Leave engineering plans to the Spec Writer.
+- **Spec Writer** translates requirements and designs into phases, files,
+  contracts, edge cases and verification plans. Maintain affected specs,
+  ADRs, architecture, equations and component docs.
+- **Implementer** changes only the requested parts and respects locked layers.
+  For UI, read actual token CSS, component styles and reference views. Reuse
+  exact tokens, typography, dimensions, borders, shadows and states.
+  Keep existing controls faithful. Avoid generic substitutes. Run scoped checks
+  and report files, output and timing. Flag conflicts without weakening tests,
+  bypassing rules or editing unrelated code.
+- **QA** independently tests behavior, edge cases, regressions and requested
+  browser interactions against the design. Report evidence and gaps without
+  patching production code.
+- **Reviewer** always starts fresh. Provide approved scope, exact files and
+  diff base excluding pre-existing edits. Audit correctness, architecture,
+  design fidelity and coverage. Return severity, `file:line` and concrete fixes.
 
-### Implementer / Coder (Opus)
-- **Production / repo implementation:** Receives the approved plan (or current
-  phase brief) and UI/UX spec if any, exact file targets, repo house rules, and
-  verification commands to run. Implements cleanly in cohesive modules, runs
-  fast scoped verification, and reports exact changed files, command outputs,
-  and timings. Never weaken tests, bypass lint/contract rules, modify locked
-  lower layers without authorization, or change unrelated components solely to
-  make a check pass—report the conflict and ask.
-- **Inline UI preview (scratch only, pre-approval):** Builds a self-contained
-  interactive `.html` preview file in scratch/temp (**never editing repo files
-  before approval**) so the Orchestrator can render it inline via `html_render`:
-  - **Strict UI-system parity:** Read the repo's actual token CSS,
-    primitive/component styles, visual-identity rules, and existing reference
-    view/mock **first**; copy and scope those exact token values, control
-    heights/spacing, typography, borders, radii, shadows, and default states
-    verbatim. Change **only** what the Designer's spec explicitly modifies—keep
-    untouched chrome/controls faithful to the current UI and never substitute
-    generic fallback styling.
-  - **`html_render` layout rules:** Transparent outer `html`/`body` (no outer
-    card, border, banner title, or side padding), fluid width within `728 px`
-    (zero horizontal scroll), no `vh` units or `height: 100%` on `html`/`body`,
-    self-contained inline CSS/JS (zero external CDN requests), and interactive
-    controls covering the spec's key states/variants.
+## 5. Questions and council
 
-### QA / Verifier (Sol)
-- Independent behavioral, edge-case, regression, and (when browser/preview
-  checks are requested) visual/interactive UI verification against the spec and
-  UI/UX design.
-- Runs reproduction steps, writes or executes targeted verification/regression
-  checks, and reports exact pass/fail evidence, edge-case gaps, and visual or
-  contract mismatches. Does **not** silently patch production code to make
-  checks pass.
+Use existing evidence for routine questions. For a material unresolved
+question, seek a fresh read-only opinion from the relevant specialist.
 
-### Code Reviewer (AGY)
-- Always run as a **fresh** `delegate_task` (never reuse an earlier delegate
-  via `t3_thread_send`).
-- Brief it with the approved design/spec, the **exact changed file list**, and
-  the **diff scope** (e.g. `git diff` against base) so it audits only the
-  current change and ignores pre-existing dirty files.
-- Audits correctness, edge cases, adherence to design/primitives/tokens, repo
-  architecture boundaries, and verification coverage. Returns prioritized
-  findings (`file:line`, severity, concrete fix).
+For `--council` or a complex or high-stakes decision, send the same neutral
+question and evidence to three fresh read-only delegates in parallel.
 
-## 4. Questions, Fresh Opinions & 3-Provider Council
+- **Claude (`claudeAgent`)** latest `claude-fable-*` (UI/UX/design) or latest `claude-opus-*` (architecture/engineering), default `medium`.
+- **Antigravity (`antigravity`)** latest flagship `gemini-*`, default `high`.
+- **OpenAI (`codex`)** `gpt-6.3-astra` (`max`, `high` in `--mock`) for UI/UX/design or latest `gpt-*-sol` (`medium`) for non-UI.
 
-Never guess on non-trivial unknowns or reuse a biased session for a second
-opinion. Keep consultation delegates read-only via the prompt (omit
-`runtimeMode`):
+Use §3 option keys. Apply `--code` to Claude, `--spec` to Gemini and
+`--design` or `--research` to the corresponding OpenAI specialist.
+Under `--model=<model>`, run all three fresh read-only council delegates on
+that model instead of the three providers above, mapping each seat's resolved
+effort to the model's live option key.
+Weigh consensus and dissent against project rules and evidence.
+Surface genuine product preferences to the user. Under `--auto`, decide and report why.
 
-1. **Focused / single-domain question:** Dispatch a **fresh** `delegate_task`
-   to the most relevant specialist (UI/UX Designer, Spec Writer, Implementer,
-   QA / Verifier, Code Reviewer, or Researcher) with the exact question and
-   file context, asking for a concise, evidence-backed recommendation.
-2. **Complex, ambiguous, or high-stakes question ("Council"):** Dispatch **3
-   fresh parallel `delegate_task` runs** (`mode: "async"`), **one from each
-   provider**, with the exact same neutral prompt and file context (using each
-   member's matching role default unless overridden by active `--effort` /
-   matching role effort flags):
-   - **Claude (`claudeAgent`):** latest `claude-fable-*` for UI/UX/design
-     questions, or latest `claude-opus-*` for architecture/engineering
-     questions (`medium` default).
-   - **Antigravity (`antigravity`):** latest flagship `gemini-*` (`high`
-     default).
-   - **OpenAI (`codex`):** `gpt-6.3-astra` (`max` default) for UI/UX/design
-     questions, or latest `gpt-*-sol` (`medium` default) for non-UI questions.
-3. **Orchestrator as Conciliator:** Compare all 3 responses objectively—note
-   consensus, weigh dissenting arguments against repo rules and concrete code
-   evidence, and issue one clear synthesized decision. In `--auto`, proceed
-   with the conciliated decision (and record the rationale in the final report);
-   outside `--auto`, surface any genuine product-preference split to the user
-   before implementing.
+## 6. Standard workflows
 
-## 5. Execution Flow & Workflow Paths
+Outside mocks, stop at the requested deliverable.
 
-Enter at the stage that matches the request and stop once the requested
-deliverable is complete:
+- **Research, audit, spec or docs only** — dispatch only the relevant roles.
+- **Small single-module change** — Implementer → fresh Reviewer. Unless
+  `--auto` is set, pause for material risk or ambiguity.
+- **Bug, regression or performance fix** — Researcher isolates → fix plan
+  (Spec Writer for multi-file or architectural changes) → approval unless
+  `--auto` → Implementer → QA verifies fix and regression → fresh Reviewer.
 
-- **Feature (UI or non-UI):** Full flow below (skip UI/UX Designer for non-UI).
-- **Bug / regression / performance fix:** **Researcher / Investigator**
-  (reproduce & isolate root cause) → lightweight fix plan (or **Spec Writer**
-  for multi-file/architectural fixes) → Approval Gate (skip with `--auto`) →
-  **Implementer** → **QA / Verifier** (verify repro + regression) & **Code
-  Reviewer**.
-- **Small surgical change** (single module, unambiguous scope): Skip formal
-  Spec Writer and Approval Gate (pause only if ambiguity or risk surfaces);
-  brief **Implementer** directly (after quick Researcher check if needed) →
-  fresh **Code Reviewer**.
-- **Deliverable-only** (research, codebase/PR audit, spec, or docs only):
-  Dispatch only the matching specialist(s) and stop without implementing.
+### Full feature
 
-### Standard Flow
-1. **Orient:** Parse mode & effort `--tags`, call `orchestrator_capabilities`
-   once, resolve models and effective effort levels, and **discover and read**
-   repo rules (`AGENTS.md`, `CLAUDE.md`) plus any matching repo-local skills
-   (`.claude/skills/*/SKILL.md`, `.agents/skills/*/SKILL.md`) so you can pass
-   their exact paths to every delegate and apply their visual/house rules when
-   auditing `html_preview` PNGs.
-2. **Research / Investigate (when needed):** Dispatch one or more **Researchers /
-   Investigators** (parallel when independent) to gather web/repo context or
-   reproduce and isolate a bug's root cause.
-3. **UI Design, Inline Preview & Implementation Plan / Spec:**
-   - **UI/UX design (only when the task involves UI elements, layouts, or
-     visual/interaction design):** Dispatch **UI/UX Designer** with the
-     mandatory grounding checklist to produce the UI/UX design spec.
-   - **Inline UI preview (automatic whenever UI/UX Designer ran, outside
-     `--auto` and `--no-preview`):** Immediately after the Designer returns,
-     dispatch **Implementer** (scratch-only preview mode, enforcing strict
-     UI-system parity and `html_render` rules) to build an interactive scratch
-     `.html` mockup of the proposed design without touching repo files. Run it
-     **in parallel with Spec Writer** on full UI features (or solo right after
-     Designer under `--mock`).
-   - **Implementation phases, technical plan & spec (skipped with `--mock` or
-     for small surgical fixes):** Dispatch **Spec Writer** to design
-     implementation phases, architecture/contracts, exact file targets, and
-     verification plans (taking the UI/UX Designer's spec as input when UI is
-     involved—in parallel with the inline preview—or working directly from
-     research/codebase context for non-UI work).
-   - Use §4 (specialist opinion or 3-provider council) if open questions or
-     `--council` apply.
-4. **Approval Gate:**
-   - If an inline preview was built, the **Orchestrator** (in the parent
-     thread—child `html_render` calls do not appear here) runs
-     `html_preview(path=...)` and checks the rendered PNG for layout, zero
-     console errors, **and visual fidelity to the repo's actual tokens,
-     primitives, and defaults** (fixing minor drift or bouncing once to
-     Implementer if the preview diverged from current UI rules), then displays
-     it inline with `html_render(path=..., height=contentHeight)` directly above
-     the decision brief.
-   - Synthesize Designer and Spec Writer outputs into **one concise, scannable
-     decision brief** (scope, key UI/token decisions, implementation phases,
-     file targets, docs/primitives relied on, and open questions—do not paste
-     raw full specs verbatim) and **wait for user approval** before dispatching
-     the Implementer to edit repo files. **Skip this pause (and the inline
-     preview) when `--auto` is set.**
-5. **Implement (phase-by-phase when multi-phase):**
-   - For single-phase work, dispatch **Implementer** with the approved plan
-     (and UI/UX spec, if any) and run fast scoped checks after implementation.
-   - For multi-phase plans, execute **phase-by-phase** (`Implement Phase N →
-     fast scoped check + Verify/Review Phase N` before Phase N+1) so diffs stay
-     cohesive. Use `isolation: "worktree"` **only** for truly independent
-     parallel phases (worktrees branch from `HEAD` and do **not** copy
-     uncommitted edits).
-6. **Verify, Review & Docs (skipped with `--mock`):**
-   - Dispatch **QA / Verifier** when independent runtime/edge-case/regression
-     testing or requested browser/visual UI verification is warranted. Reserve
-     heavy full-suite / browser smoke checks for final handoff, and announce
-     them before starting.
-   - Dispatch a fresh **Code Reviewer** against the scoped diff, and a **Spec
-     Writer / Documenter** when docs/specs need updating.
-   - Small review findings: fix directly in the orchestrator thread.
-   - Substantial rework: dispatch **Implementer**, then a **new** **Code
-     Reviewer** (and **QA / Verifier** if behavioral) to re-verify. **Cap
-     rework loops at 2 cycles**—if blocking issues remain, stop and escalate to
-     the user (in `--auto`, convene a Council first if the block is a design or
-     trade-off dispute, then escalate if still unresolved).
-7. **Report:** Summarize exact outcomes, flags & effective effort levels used,
-   specialists/councils invoked, exact verification results (commands, counts,
-   timings), **what was not verified**, key doc sections relied on, changed
-   files, and any remaining risks.
+1. Orient (§§2–4), research as needed and resolve major decisions (§5).
+2. For UI, obtain and check the four options and recommendation. Always
+   commission an implementation plan from the Spec Writer. For UI, have Opus
+   prepare the §1 comparison in parallel with planning unless `--auto` or
+   `--no-preview`. Under `--auto`, use the user's choice or the Designer's pick.
+3. Skip this step under `--auto`. Otherwise check and show any preview (§1).
+   For UI, present all four options and the recommendation even in text.
+   Present scope, key decisions, phases, files, references and open questions.
+   For requested design revisions, refresh the §1 comparison and affected plan.
+   Wait for approval even when the brief is text only.
+4. For UI, align the plan with the selected option. Give Opus the plan and
+   any selected design and accepted preview. Keep review controls and unused
+   options out of the product. Implement one phase at a time.
+   Run scoped checks, verification and review before
+   the next phase. Use `isolation="worktree"` only for independent
+   parallel phases after verifying the inputs as described in §7.
+5. Use independent QA where warranted, a fresh Reviewer for each scoped diff
+   and the Spec Writer for affected docs. Send substantial fixes to Opus,
+   then repeat fresh review and behavioral QA as needed. After two corrective
+   cycles, escalate remaining blockers. Under `--auto`, consult the council
+   first for unresolved design disputes.
+6. Report files, outcomes, flags, efforts, delegates, key references, exact
+   checks, counts, timings, unverified items and risks.
 
-## 6. Orchestration Hygiene
+## 7. Execution
 
-- Run independent read-only delegates in parallel (`mode: "async"`), then end
-  your turn to wait for completion notifications; run heavy builds/browser
-  checks one at a time.
-- Before starting a local dev/docs server, check whether the user already has
-  one running and leave it untouched; always stop any temporary server you
-  started (by PID) before finishing.
-- Follow each running delegate's `next`; never poll `task_status` in a loop
-  (call `task_status` only after completion wakes you).
-- Cancel obsolete or extra delegates with `task_cancel` (never
-  `t3_thread_interrupt`).
+Before requesting a worktree, compare required rules, skills, references and
+source with HEAD, including untracked files. New worktrees start from HEAD.
+If inputs differ, prefer `isolation="shared"` and serialize overlapping edits.
+If a worktree is required, supply absolute read-only paths to the current
+guidance and references. Identify which stale copies they replace in the brief.
+Have the delegate verify these inputs before working and report any missing
+source dependencies before attempting the affected changes.
+
+Run independent read-only tasks in parallel (`mode="async"`). Follow each
+task's `next` without polling. Cancel obsolete work with `task_cancel`.
+Announce heavy builds and browser smoke tests before final handoff and
+run them serially. Leave existing servers alone and stop any temporary
+server you started by PID.
