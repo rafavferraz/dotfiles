@@ -90,6 +90,8 @@
     "chat.titleBar.signIn.enabled": false,
     "workbench.layoutControl.enabled": false,
     "workbench.settings.applyToAllProfiles": [
+
+
     
     ],
     "workbench.editorAssociations": {
@@ -100,5 +102,8 @@
     "scm.repositories.visible": 0,
     "scm.repositories.selectionMode": "single",
     "scm.graph.badges": "filter",
-    "claudeCode.hideOnboarding": true
+    "claudeCode.hideOnboarding": true,
+    "security.workspace.trust.untrustedFiles": "open",
+    "accessibility.dimUnfocused.opacity": 1,
+    "workbench.browser.dimOnOverlay": false
 }
