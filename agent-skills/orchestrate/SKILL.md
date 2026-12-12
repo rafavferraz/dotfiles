@@ -39,20 +39,22 @@ Flags may appear anywhere in the user's request and can be combined (e.g.
 ### Mode Flags
 - **`--mock`** — Quick UI mock / prototype mode. Runs Research (if needed) →
   UI/UX Designer → Implementer, and **bypasses** Spec Writer / Documenter,
-  QA / Verifier, and Code Reviewer.
+  QA / Verifier, and Code Reviewer. Steps **UI/UX Designer** down to `high`
+  unless `--design=<level>` or `--effort=<level>` is explicitly passed.
 - **`--auto`** — Full autonomous run through to completion. **Skips** the
   post-Design/Planning approval gate and executes the whole workflow until done.
   Resolve ambiguities via §4 (specialist opinion or 3-provider council) instead
-  of pausing—only interrupt the user for missing secrets/credentials or
-  irreversible/destructive decisions.
+  of pausing—only interrupt the user for missing secrets/credentials,
+  irreversible/destructive decisions, or after hitting the 2-cycle rework cap.
 - **`--council`** — Proactively convene the 3-provider council (§4) on the core
   design/architecture question before locking the plan.
 
 ### Effort Override Flags
-- **`--effort=<level>`** — Sets the default effort level for **all** specialists
-  in this run (and Council members).
+- **`--effort=<level>`** — Overrides the default effort level for **every**
+  specialist in this run (including Designer's `max`, Antigravity's `high`, and
+  Council members).
 - **`--<role>=<level>`** — Overrides one specialist's effort for this run (takes
-  precedence over `--effort=<level>`):
+  precedence over both role defaults and `--effort=<level>`):
   - `--design=<level>` (alias `--designer`) → **UI/UX Designer**
   - `--code=<level>` (alias `--impl`) → **Implementer / Coder**
   - `--spec=<level>` (aliases `--plan`, `--docs`) → **Spec Writer / Documenter**
@@ -77,14 +79,18 @@ Flags may appear anywhere in the user's request and can be combined (e.g.
 
 Call `orchestrator_capabilities` once at the start of the thread (before the
 first `delegate_task`) to verify available models and pick the **latest** model
-for dynamic families. Role defaults apply unless overridden by §1 effort flags:
+for dynamic families. On every `delegate_task`, pass explicit
+`target.providerInstanceId`, `target.model`, and `target.options` so children
+never inherit the parent thread's model or effort. Omit `runtimeMode` unless
+the user explicitly asks for supervised children (narrow `runtimeMode` pauses
+for approval—it does not enforce read-only).
 
 | Role | `delegate_task` role | Effort flag | Provider | Model selection | Default `target.options` |
 | --- | --- | --- | --- | --- | --- |
-| **UI/UX Designer** | `design` | `--design=<lvl>` | `codex` | `gpt-6.3-astra` | `{"reasoningEffort": "max"}` |
+| **UI/UX Designer** | `design` | `--design=<lvl>` | `codex` | `gpt-6.3-astra` | `{"reasoningEffort": "max"}` (`high` under `--mock`) |
 | **Implementer / Coder** | `implementation` | `--code=<lvl>` | `claudeAgent` | Latest `claude-opus-*` (e.g. `claude-opus-5-5`) | `{"effort": "medium"}` |
-| **Spec Writer / Documenter** | `general` | `--spec=<lvl>` | `antigravity` | Latest flagship `gemini-*` (e.g. `gemini-4-neon`) | `{"thought_level": "high"}` |
-| **Code Reviewer** | `review` | `--review=<lvl>` | `antigravity` | Latest flagship `gemini-*` (e.g. `gemini-4-neon`) | `{"thought_level": "high"}` |
+| **Spec Writer / Documenter** | `general` | `--spec=<lvl>` | `antigravity` | Latest flagship `gemini-*` (e.g. `gemini-4-neon`, excluding `orchestrator-*` and lighter tiers) | `{"thought_level": "high"}` |
+| **Code Reviewer** | `review` | `--review=<lvl>` | `antigravity` | Latest flagship `gemini-*` (e.g. `gemini-4-neon`, excluding `orchestrator-*` and lighter tiers) | `{"thought_level": "high"}` |
 | **Researcher / Investigator** | `research` | `--research=<lvl>` | `codex` | Latest `gpt-*-sol` (e.g. `gpt-6.2-sol`) | `{"reasoningEffort": "medium"}` |
 | **QA / Verifier** | `test` | `--qa=<lvl>` | `codex` | Latest `gpt-*-sol` (e.g. `gpt-6.2-sol`) | `{"reasoningEffort": "medium"}` |
 
@@ -94,17 +100,22 @@ silently substitute another model or fall back to native subagents.
 ## 3. Role Brief Contracts
 
 Delegated children start with **no parent conversation history**. Every
-`delegate_task` prompt must include: (a) exact goal and scope, (b) repo rules
-and local skills to read first (e.g. `AGENTS.md`, `ui/AGENTS.md`,
-`.claude/skills/noritsu-ui/SKILL.md` when present), (c) concrete file paths,
-and (d) expected output format.
+`delegate_task` prompt must include:
+1. Exact goal, scope, and edit policy (for read-only delegates, state *"Do not
+   edit files; report findings only"* in the prompt—never via `runtimeMode`).
+2. Repo rules and local skills to read first (e.g. `AGENTS.md`, `CLAUDE.md`,
+   and any repo-local UI/domain skills under `.claude/skills/` or
+   `.agents/skills/`).
+3. Concrete file paths (and diff scope for reviews).
+4. Expected output format, plus *"Do not spawn subagents unless explicitly
+   instructed."*
 
 ### Researcher / Investigator (Sol)
 - Handles web research, documentation lookups, broad codebase surveys, **and
   bug/regression/performance root-cause investigation** (reproducing failures,
   running diagnostic commands, reading traces/logs, profiling, bisecting).
 - Returns structured findings with exact file paths, line numbers, URLs,
-  reproduction commands, root-cause evidence, and open unknowns—never edits
+  reproduction commands, root-cause evidence, and open unknowns. Never edits
   production code.
 
 ### UI/UX Designer (Astra 6.3)
@@ -115,13 +126,12 @@ and (d) expected output format.
   belong to the **Spec Writer**.
 - Mandatory grounding before designing anything:
   1. Read repo rules, design-system guidebooks, visual identity specs, and any
-     repo-local UI skill (such as `noritsu-ui`) if present.
-  2. Read **all relevant research documents** for the task (e.g. matching
-     chapters in `docs/ui/research/` or equivalent, plus any Researcher output).
-  3. Inspect the **current UI's own primitives, tokens, and existing
-     implementation** (e.g. `ui/packages/ui/src/primitives/`,
-     `ui/packages/tokens/`, existing patterns/demos) so the design reuses and
-     matches existing primitives and constraints instead of inventing new ones.
+     repo-local UI skill if present.
+  2. Read **all relevant research/reference documents** for the task, plus any
+     Researcher output.
+  3. Inspect the **current UI's own primitives, tokens, themes, and existing
+     components/patterns** so the design reuses and matches existing primitives
+     and constraints instead of inventing new ones.
 - Returns a concrete UI/UX design spec: docs and primitives checked, layout and
   visual/token decisions, component/state/interaction/accessibility details,
   and any unresolved UI decisions. Does **not** design implementation phases or
@@ -148,31 +158,34 @@ and (d) expected output format.
   UI/UX design.
 - Runs reproduction steps, writes or executes targeted verification/regression
   checks, and reports exact pass/fail evidence, edge-case gaps, and visual or
-  contract mismatches—does **not** silently patch production code to make
+  contract mismatches. Does **not** silently patch production code to make
   checks pass.
 
 ### Code Reviewer (AGY)
-- Always run as a **fresh** `delegate_task` against the actual diff and the
-  approved design/spec (never reuse an earlier delegate via `t3_thread_send`).
+- Always run as a **fresh** `delegate_task` (never reuse an earlier delegate
+  via `t3_thread_send`).
+- Brief it with the approved design/spec, the **exact changed file list**, and
+  the **diff scope** (e.g. `git diff` against base) so it audits only the
+  current change and ignores pre-existing dirty files.
 - Audits correctness, edge cases, adherence to design/primitives/tokens, repo
-  architecture boundaries, and verification coverage.
-- Returns prioritized findings (`file:line`, severity, concrete fix).
+  architecture boundaries, and verification coverage. Returns prioritized
+  findings (`file:line`, severity, concrete fix).
 
 ## 4. Questions, Fresh Opinions & 3-Provider Council
 
 Never guess on non-trivial unknowns or reuse a biased session for a second
-opinion:
+opinion. Keep consultation delegates read-only via the prompt (omit
+`runtimeMode`):
 
 1. **Focused / single-domain question:** Dispatch a **fresh** `delegate_task`
-   (read-only) to the most relevant specialist (UI/UX Designer, Spec Writer,
-   Implementer, QA / Verifier, Code Reviewer, or Researcher) with the exact
-   question and file context, asking for a concise, evidence-backed
-   recommendation.
+   to the most relevant specialist (UI/UX Designer, Spec Writer, Implementer,
+   QA / Verifier, Code Reviewer, or Researcher) with the exact question and
+   file context, asking for a concise, evidence-backed recommendation.
 2. **Complex, ambiguous, or high-stakes question ("Council"):** Dispatch **3
-   fresh parallel `delegate_task` runs** (`mode: "async"`, read-only), **one
-   from each provider**, with the exact same neutral prompt and file context
-   (using each member's matching role default unless overridden by active
-   `--effort` / matching role effort flags):
+   fresh parallel `delegate_task` runs** (`mode: "async"`), **one from each
+   provider**, with the exact same neutral prompt and file context (using each
+   member's matching role default unless overridden by active `--effort` /
+   matching role effort flags):
    - **Claude (`claudeAgent`):** latest `claude-fable-*` for UI/UX/design
      questions, or latest `claude-opus-*` for architecture/engineering
      questions (`medium` default).
@@ -199,15 +212,16 @@ deliverable is complete:
   **Implementer** → **QA / Verifier** (verify repro + regression) & **Code
   Reviewer**.
 - **Small surgical change** (single module, unambiguous scope): Skip formal
-  Spec Writer; brief **Implementer** directly (after quick Researcher check if
-  needed) → fresh **Code Reviewer**.
+  Spec Writer and Approval Gate (pause only if ambiguity or risk surfaces);
+  brief **Implementer** directly (after quick Researcher check if needed) →
+  fresh **Code Reviewer**.
 - **Deliverable-only** (research, codebase/PR audit, spec, or docs only):
   Dispatch only the matching specialist(s) and stop without implementing.
 
 ### Standard Flow
 1. **Orient:** Parse mode & effort `--tags`, call `orchestrator_capabilities`
    once, resolve models and effective effort levels, and note repo-local rules
-   or UI skills (`AGENTS.md`, `.claude/skills/`).
+   or skills (`AGENTS.md`, `CLAUDE.md`, `.claude/skills/`, `.agents/skills/`).
 2. **Research / Investigate (when needed):** Dispatch one or more **Researchers /
    Investigators** (parallel when independent) to gather web/repo context or
    reproduce and isolate a bug's root cause.
@@ -223,32 +237,40 @@ deliverable is complete:
      work).
    - Use §4 (specialist opinion or 3-provider council) if open questions or
      `--council` apply.
-4. **Approval Gate:** Present the distilled plan—UI/UX design (if any),
-   implementation phases, scope, files, docs/primitives relied on, and open
-   questions—and **wait for user approval** before dispatching the Implementer.
-   **Skip this pause when `--auto` is set.**
+4. **Approval Gate:** Synthesize Designer and Spec Writer outputs into **one
+   concise, scannable decision brief** (scope, key UI/token decisions,
+   implementation phases, file targets, docs/primitives relied on, and open
+   questions—do not paste raw full specs verbatim) and **wait for user
+   approval** before dispatching the Implementer. **Skip this pause when
+   `--auto` is set.**
 5. **Implement (phase-by-phase when multi-phase):**
    - For single-phase work, dispatch **Implementer** with the approved plan
      (and UI/UX spec, if any).
    - For multi-phase plans, execute **phase-by-phase** (`Implement Phase N →
      Verify/Review Phase N` before Phase N+1) so diffs stay cohesive. Use
-     `isolation: "worktree"` when independent phases run in parallel.
+     `isolation: "worktree"` **only** for truly independent parallel phases
+     (worktrees branch from `HEAD` and do **not** copy uncommitted edits).
 6. **Verify, Review & Docs (skipped with `--mock`):**
    - Dispatch **QA / Verifier** when independent runtime/edge-case/regression
      testing or requested browser/visual UI verification is warranted.
-   - Dispatch a fresh **Code Reviewer** against the actual diff, and a
-     **Spec Writer / Documenter** when docs/specs need updating.
+   - Dispatch a fresh **Code Reviewer** against the scoped diff, and a **Spec
+     Writer / Documenter** when docs/specs need updating.
    - Small review findings: fix directly in the orchestrator thread.
    - Substantial rework: dispatch **Implementer**, then a **new** **Code
-     Reviewer** (and **QA / Verifier** if behavioral) to re-verify.
+     Reviewer** (and **QA / Verifier** if behavioral) to re-verify. **Cap
+     rework loops at 2 cycles**—if blocking issues remain, stop and escalate to
+     the user (in `--auto`, convene a Council first if the block is a design or
+     trade-off dispute, then escalate if still unresolved).
 7. **Report:** Summarize exact outcomes, flags & effective effort levels used,
    specialists/councils invoked, verification results, changed files, and any
    remaining risks.
 
 ## 6. Orchestration Hygiene
 
-- Run independent read-only delegates in parallel (`mode: "async"`); run heavy
-  builds/browser checks one at a time.
-- Follow each running delegate's `next`; never poll `task_status` in a loop.
+- Run independent read-only delegates in parallel (`mode: "async"`), then end
+  your turn to wait for completion notifications; run heavy builds/browser
+  checks one at a time.
+- Follow each running delegate's `next`; never poll `task_status` in a loop
+  (call `task_status` only after completion wakes you).
 - Cancel obsolete or extra delegates with `task_cancel` (never
   `t3_thread_interrupt`).
