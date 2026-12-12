@@ -16,7 +16,7 @@ fi
 echo "=== Setting up symlinks ==="
 
 mkdir -p ~/.config/kitty
-mkdir -p ~/.config/fish
+mkdir -p ~/.config/fish/functions
 mkdir -p ~/.config/yazi
 mkdir -p ~/.config/zed
 mkdir -p ~/.claude
@@ -24,6 +24,7 @@ mkdir -p ~/.claude
 ln -sf "$DOTFILES/kitty/kitty.conf" ~/.config/kitty/kitty.conf
 ln -sf "$DOTFILES/kitty/current-theme.conf" ~/.config/kitty/current-theme.conf
 ln -sf "$DOTFILES/fish/config.fish" ~/.config/fish/config.fish
+ln -sf "$DOTFILES/fish/functions/countdown.fish" ~/.config/fish/functions/countdown.fish
 ln -sf "$DOTFILES/git/.gitconfig" ~/.gitconfig
 ln -sf "$DOTFILES/yazi/yazi.toml" ~/.config/yazi/yazi.toml
 ln -sf "$DOTFILES/yazi/theme.toml" ~/.config/yazi/theme.toml
