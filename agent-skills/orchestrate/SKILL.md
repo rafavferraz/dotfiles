@@ -108,9 +108,10 @@ Delegated children start with **no parent conversation history**. Every
 `delegate_task` prompt must include:
 1. Exact goal, scope, and edit policy (for read-only delegates, state *"Do not
    edit files; report findings only"* in the prompt—never via `runtimeMode`).
-2. Repo rules and local skills to read first (e.g. `AGENTS.md`, `CLAUDE.md`,
-   and any repo-local UI/domain skills under `.claude/skills/` or
-   `.agents/skills/`).
+2. Exact file paths to repo rules and any matching repo-local skills discovered
+   during Orient (e.g. `AGENTS.md`, `CLAUDE.md`, `.claude/skills/*/SKILL.md`,
+   `.agents/skills/*/SKILL.md`)—always pass explicit paths, since non-Claude
+   providers do not auto-discover `.claude/skills/`.
 3. Concrete file paths (and diff scope for reviews).
 4. Expected output format, plus *"Do not spawn subagents unless explicitly
    instructed."*
@@ -119,6 +120,9 @@ Delegated children start with **no parent conversation history**. Every
 - Handles web research, documentation lookups, broad codebase surveys, **and
   bug/regression/performance root-cause investigation** (reproducing failures,
   running diagnostic commands, reading traces/logs, profiling, bisecting).
+- For large doc trees, read core rules and task-relevant docs in full, map
+  other docs by headings (`grep -n '^## \|^### '`) to open sections on demand,
+  and **never read `archive/` or historical folders** unless asked.
 - Returns structured findings with exact file paths, line numbers, URLs,
   reproduction commands, root-cause evidence, and open unknowns. Never edits
   production code.
@@ -132,18 +136,23 @@ Delegated children start with **no parent conversation history**. Every
 - Mandatory grounding before designing anything:
   1. Read repo rules, design-system guidebooks, visual identity specs, and any
      repo-local UI skill if present.
-  2. Read **all relevant research/reference documents** for the task, plus any
-     Researcher output.
+  2. Read **all relevant research/reference documents** for the task in full,
+     index remaining docs by headings (`grep -n '^## \|^### '`) to open
+     sections on demand, and **skip `archive/` or historical folders** unless
+     asked; also read any Researcher output.
   3. Inspect the **current UI's own primitives, tokens, themes, and existing
      components/patterns** so the design reuses and matches existing primitives
      and constraints instead of inventing new ones.
-- Returns a concrete UI/UX design spec: docs and primitives checked, **exact
-  existing token names, primitive/component names, and default rules/states**
-  reused (flagging any intentional deviation explicitly—never silently
-  inventing colors, radii, borders, shadows, or component variants), layout and
-  visual decisions, interaction/accessibility details, and any unresolved UI
-  decisions. Does **not** design implementation phases or edit production code
-  unless explicitly asked to prototype.
+- Never unilaterally resolve marked-undecided rules or modify locked lower
+  design-system layers without explicit authorization—surface them under open
+  decisions instead.
+- Returns a concrete UI/UX design spec: **exact doc sections** and primitives
+  checked, **exact existing token names, primitive/component names, and default
+  rules/states** reused (flagging any intentional deviation explicitly—never
+  silently inventing colors, radii, borders, shadows, or component variants),
+  layout and visual decisions, interaction/accessibility details, and any
+  unresolved UI decisions. Does **not** design implementation phases or edit
+  production code unless explicitly asked to prototype.
 
 ### Spec Writer / Documenter (AGY)
 - Owns **implementation planning & phase design** as well as specs and docs:
@@ -158,8 +167,10 @@ Delegated children start with **no parent conversation history**. Every
 - **Production / repo implementation:** Receives the approved plan (or current
   phase brief) and UI/UX spec if any, exact file targets, repo house rules, and
   verification commands to run. Implements cleanly in cohesive modules, runs
-  scoped verification, and reports exact changed files, command outputs, and
-  timings.
+  fast scoped verification, and reports exact changed files, command outputs,
+  and timings. Never weaken tests, bypass lint/contract rules, modify locked
+  lower layers without authorization, or change unrelated components solely to
+  make a check pass—report the conflict and ask.
 - **Inline UI preview (scratch only, pre-approval):** Builds a self-contained
   interactive `.html` preview file in scratch/temp (**never editing repo files
   before approval**) so the Orchestrator can render it inline via `html_render`:
@@ -244,8 +255,11 @@ deliverable is complete:
 
 ### Standard Flow
 1. **Orient:** Parse mode & effort `--tags`, call `orchestrator_capabilities`
-   once, resolve models and effective effort levels, and note repo-local rules
-   or skills (`AGENTS.md`, `CLAUDE.md`, `.claude/skills/`, `.agents/skills/`).
+   once, resolve models and effective effort levels, and **discover and read**
+   repo rules (`AGENTS.md`, `CLAUDE.md`) plus any matching repo-local skills
+   (`.claude/skills/*/SKILL.md`, `.agents/skills/*/SKILL.md`) so you can pass
+   their exact paths to every delegate and apply their visual/house rules when
+   auditing `html_preview` PNGs.
 2. **Research / Investigate (when needed):** Dispatch one or more **Researchers /
    Investigators** (parallel when independent) to gather web/repo context or
    reproduce and isolate a bug's root cause.
@@ -285,14 +299,17 @@ deliverable is complete:
      preview) when `--auto` is set.**
 5. **Implement (phase-by-phase when multi-phase):**
    - For single-phase work, dispatch **Implementer** with the approved plan
-     (and UI/UX spec, if any).
+     (and UI/UX spec, if any) and run fast scoped checks after implementation.
    - For multi-phase plans, execute **phase-by-phase** (`Implement Phase N →
-     Verify/Review Phase N` before Phase N+1) so diffs stay cohesive. Use
-     `isolation: "worktree"` **only** for truly independent parallel phases
-     (worktrees branch from `HEAD` and do **not** copy uncommitted edits).
+     fast scoped check + Verify/Review Phase N` before Phase N+1) so diffs stay
+     cohesive. Use `isolation: "worktree"` **only** for truly independent
+     parallel phases (worktrees branch from `HEAD` and do **not** copy
+     uncommitted edits).
 6. **Verify, Review & Docs (skipped with `--mock`):**
    - Dispatch **QA / Verifier** when independent runtime/edge-case/regression
-     testing or requested browser/visual UI verification is warranted.
+     testing or requested browser/visual UI verification is warranted. Reserve
+     heavy full-suite / browser smoke checks for final handoff, and announce
+     them before starting.
    - Dispatch a fresh **Code Reviewer** against the scoped diff, and a **Spec
      Writer / Documenter** when docs/specs need updating.
    - Small review findings: fix directly in the orchestrator thread.
@@ -302,14 +319,18 @@ deliverable is complete:
      the user (in `--auto`, convene a Council first if the block is a design or
      trade-off dispute, then escalate if still unresolved).
 7. **Report:** Summarize exact outcomes, flags & effective effort levels used,
-   specialists/councils invoked, verification results, changed files, and any
-   remaining risks.
+   specialists/councils invoked, exact verification results (commands, counts,
+   timings), **what was not verified**, key doc sections relied on, changed
+   files, and any remaining risks.
 
 ## 6. Orchestration Hygiene
 
 - Run independent read-only delegates in parallel (`mode: "async"`), then end
   your turn to wait for completion notifications; run heavy builds/browser
   checks one at a time.
+- Before starting a local dev/docs server, check whether the user already has
+  one running and leave it untouched; always stop any temporary server you
+  started (by PID) before finishing.
 - Follow each running delegate's `next`; never poll `task_status` in a loop
   (call `task_status` only after completion wakes you).
 - Cancel obsolete or extra delegates with `task_cancel` (never
