@@ -8,9 +8,9 @@ description: >-
   effort) for implementation plans, specs, code review, and documentation, and
   latest OpenAI Sol (medium effort) for research, bug investigation, and
   independent QA/verification. Supports workflow flags (--mock, --auto,
-  --council) and global or per-role effort overrides (--effort=<level>,
-  --design=<level>, --code=<level>, --spec=<level>, --review=<level>,
-  --research=<level>, --qa=<level>). When a question arises, ask the relevant
+  --council, --no-preview) and global or per-role effort overrides
+  (--effort=<level>, --design=<level>, --code=<level>, --spec=<level>,
+  --review=<level>, --research=<level>, --qa=<level>). When a question arises, ask the relevant
   specialist in a fresh session; for complex or high-stakes questions, dispatch
   a 3-agent council (one from each provider) and act as conciliator. Use
   whenever the user asks to orchestrate a task, spin up the agent team, or
@@ -38,16 +38,21 @@ Flags may appear anywhere in the user's request and can be combined (e.g.
 
 ### Mode Flags
 - **`--mock`** — Quick UI mock / prototype mode. Runs Research (if needed) →
-  UI/UX Designer → Implementer, and **bypasses** Spec Writer / Documenter,
-  QA / Verifier, and Code Reviewer. Steps **UI/UX Designer** down to `high`
-  unless `--design=<level>` or `--effort=<level>` is explicitly passed.
+  UI/UX Designer → Inline UI Preview (Implementer in scratch, rendered via
+  `html_render`) → Approval Gate → Implementer (updates target mock/repo
+  files), and **bypasses** Spec Writer / Documenter, QA / Verifier, and Code
+  Reviewer. Steps **UI/UX Designer** down to `high` unless `--design=<level>`
+  or `--effort=<level>` is explicitly passed.
 - **`--auto`** — Full autonomous run through to completion. **Skips** the
-  post-Design/Planning approval gate and executes the whole workflow until done.
-  Resolve ambiguities via §4 (specialist opinion or 3-provider council) instead
-  of pausing—only interrupt the user for missing secrets/credentials,
-  irreversible/destructive decisions, or after hitting the 2-cycle rework cap.
+  post-Design/Planning approval gate (and its inline HTML preview) and executes
+  the whole workflow until done. Resolve ambiguities via §4 (specialist opinion
+  or 3-provider council) instead of pausing—only interrupt the user for missing
+  secrets/credentials, irreversible/destructive decisions, or after hitting the
+  2-cycle rework cap.
 - **`--council`** — Proactively convene the 3-provider council (§4) on the core
   design/architecture question before locking the plan.
+- **`--no-preview`** — Skips the automatic inline HTML preview before the UI
+  Approval Gate (text-only decision brief).
 
 ### Effort Override Flags
 - **`--effort=<level>`** — Overrides the default effort level for **every**
@@ -132,10 +137,13 @@ Delegated children start with **no parent conversation history**. Every
   3. Inspect the **current UI's own primitives, tokens, themes, and existing
      components/patterns** so the design reuses and matches existing primitives
      and constraints instead of inventing new ones.
-- Returns a concrete UI/UX design spec: docs and primitives checked, layout and
-  visual/token decisions, component/state/interaction/accessibility details,
-  and any unresolved UI decisions. Does **not** design implementation phases or
-  edit production code unless explicitly asked to prototype.
+- Returns a concrete UI/UX design spec: docs and primitives checked, **exact
+  existing token names, primitive/component names, and default rules/states**
+  reused (flagging any intentional deviation explicitly—never silently
+  inventing colors, radii, borders, shadows, or component variants), layout and
+  visual decisions, interaction/accessibility details, and any unresolved UI
+  decisions. Does **not** design implementation phases or edit production code
+  unless explicitly asked to prototype.
 
 ### Spec Writer / Documenter (AGY)
 - Owns **implementation planning & phase design** as well as specs and docs:
@@ -147,10 +155,26 @@ Delegated children start with **no parent conversation history**. Every
      and component docs to stay in sync with the design or implementation.
 
 ### Implementer / Coder (Opus)
-- Receives the approved plan (or current phase brief) and UI/UX spec if any,
-  exact file targets, repo house rules, and verification commands to run.
-- Implements cleanly in cohesive modules, runs scoped verification, and reports
-  exact changed files, command outputs, and timings.
+- **Production / repo implementation:** Receives the approved plan (or current
+  phase brief) and UI/UX spec if any, exact file targets, repo house rules, and
+  verification commands to run. Implements cleanly in cohesive modules, runs
+  scoped verification, and reports exact changed files, command outputs, and
+  timings.
+- **Inline UI preview (scratch only, pre-approval):** Builds a self-contained
+  interactive `.html` preview file in scratch/temp (**never editing repo files
+  before approval**) so the Orchestrator can render it inline via `html_render`:
+  - **Strict UI-system parity:** Read the repo's actual token CSS,
+    primitive/component styles, visual-identity rules, and existing reference
+    view/mock **first**; copy and scope those exact token values, control
+    heights/spacing, typography, borders, radii, shadows, and default states
+    verbatim. Change **only** what the Designer's spec explicitly modifies—keep
+    untouched chrome/controls faithful to the current UI and never substitute
+    generic fallback styling.
+  - **`html_render` layout rules:** Transparent outer `html`/`body` (no outer
+    card, border, banner title, or side padding), fluid width within `728 px`
+    (zero horizontal scroll), no `vh` units or `height: 100%` on `html`/`body`,
+    self-contained inline CSS/JS (zero external CDN requests), and interactive
+    controls covering the spec's key states/variants.
 
 ### QA / Verifier (Sol)
 - Independent behavioral, edge-case, regression, and (when browser/preview
@@ -225,24 +249,40 @@ deliverable is complete:
 2. **Research / Investigate (when needed):** Dispatch one or more **Researchers /
    Investigators** (parallel when independent) to gather web/repo context or
    reproduce and isolate a bug's root cause.
-3. **UI Design & Implementation Plan / Spec:**
+3. **UI Design, Inline Preview & Implementation Plan / Spec:**
    - **UI/UX design (only when the task involves UI elements, layouts, or
      visual/interaction design):** Dispatch **UI/UX Designer** with the
      mandatory grounding checklist to produce the UI/UX design spec.
+   - **Inline UI preview (automatic whenever UI/UX Designer ran, outside
+     `--auto` and `--no-preview`):** Immediately after the Designer returns,
+     dispatch **Implementer** (scratch-only preview mode, enforcing strict
+     UI-system parity and `html_render` rules) to build an interactive scratch
+     `.html` mockup of the proposed design without touching repo files. Run it
+     **in parallel with Spec Writer** on full UI features (or solo right after
+     Designer under `--mock`).
    - **Implementation phases, technical plan & spec (skipped with `--mock` or
      for small surgical fixes):** Dispatch **Spec Writer** to design
      implementation phases, architecture/contracts, exact file targets, and
      verification plans (taking the UI/UX Designer's spec as input when UI is
-     involved, or working directly from research/codebase context for non-UI
-     work).
+     involved—in parallel with the inline preview—or working directly from
+     research/codebase context for non-UI work).
    - Use §4 (specialist opinion or 3-provider council) if open questions or
      `--council` apply.
-4. **Approval Gate:** Synthesize Designer and Spec Writer outputs into **one
-   concise, scannable decision brief** (scope, key UI/token decisions,
-   implementation phases, file targets, docs/primitives relied on, and open
-   questions—do not paste raw full specs verbatim) and **wait for user
-   approval** before dispatching the Implementer. **Skip this pause when
-   `--auto` is set.**
+4. **Approval Gate:**
+   - If an inline preview was built, the **Orchestrator** (in the parent
+     thread—child `html_render` calls do not appear here) runs
+     `html_preview(path=...)` and checks the rendered PNG for layout, zero
+     console errors, **and visual fidelity to the repo's actual tokens,
+     primitives, and defaults** (fixing minor drift or bouncing once to
+     Implementer if the preview diverged from current UI rules), then displays
+     it inline with `html_render(path=..., height=contentHeight)` directly above
+     the decision brief.
+   - Synthesize Designer and Spec Writer outputs into **one concise, scannable
+     decision brief** (scope, key UI/token decisions, implementation phases,
+     file targets, docs/primitives relied on, and open questions—do not paste
+     raw full specs verbatim) and **wait for user approval** before dispatching
+     the Implementer to edit repo files. **Skip this pause (and the inline
+     preview) when `--auto` is set.**
 5. **Implement (phase-by-phase when multi-phase):**
    - For single-phase work, dispatch **Implementer** with the approved plan
      (and UI/UX spec, if any).
