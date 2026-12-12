@@ -3,18 +3,18 @@ name: orchestrate
 description: >-
   Run the current thread as a strict multi-model orchestrator that dispatches
   all non-trivial work to specialist delegates via T3 Code's delegate_task:
-  OpenAI Astra 6.3 (gpt-6.3-astra, ultra effort) for UI/UX design, latest
-  Claude Opus for implementation, latest Antigravity flagship for
-  implementation plans, specs, code review, and documentation, and latest
-  OpenAI Astra for research, bug investigation, and independent QA/verification
-  (all other roles default to medium effort). Supports workflow
-  flags (--mock, --auto, --council) and global or per-role effort overrides
-  (--effort=<level>, --design=<level>, --code=<level>, --spec=<level>,
-  --review=<level>, --research=<level>, --qa=<level>). When a question arises,
-  ask the relevant specialist in a fresh session; for complex or high-stakes
-  questions, dispatch a 3-agent council (one from each provider) and act as
-  conciliator. Use whenever the user asks to orchestrate a task, spin up the
-  agent team, or follow the design-build-review workflow.
+  OpenAI Astra 6.3 (gpt-6.3-astra, max effort) for UI/UX design, latest Claude
+  Opus (medium effort) for implementation, latest Antigravity flagship (high
+  effort) for implementation plans, specs, code review, and documentation, and
+  latest OpenAI Sol (medium effort) for research, bug investigation, and
+  independent QA/verification. Supports workflow flags (--mock, --auto,
+  --council) and global or per-role effort overrides (--effort=<level>,
+  --design=<level>, --code=<level>, --spec=<level>, --review=<level>,
+  --research=<level>, --qa=<level>). When a question arises, ask the relevant
+  specialist in a fresh session; for complex or high-stakes questions, dispatch
+  a 3-agent council (one from each provider) and act as conciliator. Use
+  whenever the user asks to orchestrate a task, spin up the agent team, or
+  follow the design-build-review workflow.
 ---
 
 # Multi-Model Orchestrator Workflow
@@ -63,28 +63,30 @@ Flags may appear anywhere in the user's request and can be combined (e.g.
   `orchestrator_capabilities`):
   - `claudeAgent` (`effort`): `low | medium | high | xhigh | max | ultrathink`
   - `antigravity` (`thought_level`): `low | medium | high | xhigh`
-  - `codex` (`reasoningEffort`): `low | medium | high | xhigh | max | ultra | persistent` (`persistent` on `gpt-6.3-astra`)
-  - If global `--effort=<level>` exceeds a provider's supported maximum (e.g.
-    `--effort=max` on `antigravity`), clamp that provider to its highest
-    supported level (`xhigh`) and note it. If an explicit per-role override is
-    unsupported by that model, stop and tell the user instead of silently
-    ignoring it.
+  - `codex` (`reasoningEffort`): `low | medium | high | xhigh | max | ultra`
+    (`persistent` on `gpt-6.3-astra` is explicit per-role opt-in only—never
+    selected by default or as a global `--effort` clamp target)
+  - If global `--effort=<level>` exceeds a provider's normal ladder maximum
+    (e.g. `--effort=max` on `antigravity`, or `--effort=ultrathink` on
+    `codex`), clamp that provider to its highest normal level (`xhigh` for
+    `antigravity`, `ultra` for `codex`) and note it. If an explicit per-role
+    override is unsupported by that model, stop and tell the user instead of
+    silently ignoring it.
 
 ## 2. Resolve Models Once (`orchestrator_capabilities`)
 
 Call `orchestrator_capabilities` once at the start of the thread (before the
 first `delegate_task`) to verify available models and pick the **latest** model
-for dynamic families. Unless overridden by §1 effort flags, **UI/UX Designer**
-defaults to **`ultra`** and all other roles default to **`medium`**:
+for dynamic families. Role defaults apply unless overridden by §1 effort flags:
 
 | Role | `delegate_task` role | Effort flag | Provider | Model selection | Default `target.options` |
 | --- | --- | --- | --- | --- | --- |
-| **UI/UX Designer** | `design` | `--design=<lvl>` | `codex` | `gpt-6.3-astra` | `{"reasoningEffort": "ultra"}` |
+| **UI/UX Designer** | `design` | `--design=<lvl>` | `codex` | `gpt-6.3-astra` | `{"reasoningEffort": "max"}` |
 | **Implementer / Coder** | `implementation` | `--code=<lvl>` | `claudeAgent` | Latest `claude-opus-*` (e.g. `claude-opus-5-5`) | `{"effort": "medium"}` |
-| **Spec Writer / Documenter** | `general` | `--spec=<lvl>` | `antigravity` | Latest flagship `gemini-*` (e.g. `gemini-4-neon`) | `{"thought_level": "medium"}` |
-| **Code Reviewer** | `review` | `--review=<lvl>` | `antigravity` | Latest flagship `gemini-*` (e.g. `gemini-4-neon`) | `{"thought_level": "medium"}` |
-| **Researcher / Investigator** | `research` | `--research=<lvl>` | `codex` | Latest `gpt-*-astra` (e.g. `gpt-6.3-astra`) | `{"reasoningEffort": "medium"}` |
-| **QA / Verifier** | `test` | `--qa=<lvl>` | `codex` | Latest `gpt-*-astra` (e.g. `gpt-6.3-astra`) | `{"reasoningEffort": "medium"}` |
+| **Spec Writer / Documenter** | `general` | `--spec=<lvl>` | `antigravity` | Latest flagship `gemini-*` (e.g. `gemini-4-neon`) | `{"thought_level": "high"}` |
+| **Code Reviewer** | `review` | `--review=<lvl>` | `antigravity` | Latest flagship `gemini-*` (e.g. `gemini-4-neon`) | `{"thought_level": "high"}` |
+| **Researcher / Investigator** | `research` | `--research=<lvl>` | `codex` | Latest `gpt-*-sol` (e.g. `gpt-6.2-sol`) | `{"reasoningEffort": "medium"}` |
+| **QA / Verifier** | `test` | `--qa=<lvl>` | `codex` | Latest `gpt-*-sol` (e.g. `gpt-6.2-sol`) | `{"reasoningEffort": "medium"}` |
 
 If a required provider or model is unavailable, stop and tell the user—never
 silently substitute another model or fall back to native subagents.
@@ -97,7 +99,7 @@ and local skills to read first (e.g. `AGENTS.md`, `ui/AGENTS.md`,
 `.claude/skills/noritsu-ui/SKILL.md` when present), (c) concrete file paths,
 and (d) expected output format.
 
-### Researcher / Investigator (Astra)
+### Researcher / Investigator (Sol)
 - Handles web research, documentation lookups, broad codebase surveys, **and
   bug/regression/performance root-cause investigation** (reproducing failures,
   running diagnostic commands, reading traces/logs, profiling, bisecting).
@@ -140,7 +142,7 @@ and (d) expected output format.
 - Implements cleanly in cohesive modules, runs scoped verification, and reports
   exact changed files, command outputs, and timings.
 
-### QA / Verifier (Astra)
+### QA / Verifier (Sol)
 - Independent behavioral, edge-case, regression, and (when browser/preview
   checks are requested) visual/interactive UI verification against the spec and
   UI/UX design.
@@ -169,14 +171,15 @@ opinion:
 2. **Complex, ambiguous, or high-stakes question ("Council"):** Dispatch **3
    fresh parallel `delegate_task` runs** (`mode: "async"`, read-only), **one
    from each provider**, with the exact same neutral prompt and file context
-   (defaulting to `medium`—or `ultra` for OpenAI on UI/UX design questions—unless
-   overridden by active `--effort` / matching role effort flags):
+   (using each member's matching role default unless overridden by active
+   `--effort` / matching role effort flags):
    - **Claude (`claudeAgent`):** latest `claude-fable-*` for UI/UX/design
      questions, or latest `claude-opus-*` for architecture/engineering
-     questions.
-   - **Antigravity (`antigravity`):** latest flagship `gemini-*`.
-   - **OpenAI (`codex`):** `gpt-6.3-astra` for UI/UX/design questions, or latest
-     `gpt-*-astra`.
+     questions (`medium` default).
+   - **Antigravity (`antigravity`):** latest flagship `gemini-*` (`high`
+     default).
+   - **OpenAI (`codex`):** `gpt-6.3-astra` (`max` default) for UI/UX/design
+     questions, or latest `gpt-*-sol` (`medium` default) for non-UI questions.
 3. **Orchestrator as Conciliator:** Compare all 3 responses objectively—note
    consensus, weigh dissenting arguments against repo rules and concrete code
    evidence, and issue one clear synthesized decision. In `--auto`, proceed
