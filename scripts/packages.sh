@@ -2,7 +2,7 @@
 
 echo "=== Installing packages ==="
 sudo apt update
-sudo apt install -y make git gh curl kitty fish bat btop htop tree || true
+sudo apt install -y make git gh curl unzip xz-utils fontconfig kitty fish zsh zsh-autosuggestions zsh-syntax-highlighting bat btop htop tree || true
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
 

@@ -29,14 +29,19 @@ ln -sf "$DOTFILES/git/.gitconfig" ~/.gitconfig
 ln -sf "$DOTFILES/yazi/yazi.toml" ~/.config/yazi/yazi.toml
 ln -sf "$DOTFILES/yazi/theme.toml" ~/.config/yazi/theme.toml
 ln -sf "$DOTFILES/starship/starship.toml" ~/.config/starship.toml
+ln -sf "$DOTFILES/starship/starship-plain.toml" ~/.config/starship-plain.toml
+ln -sf "$DOTFILES/zsh/.zshrc" ~/.zshrc
+ln -sf "$DOTFILES/zsh/.zprofile" ~/.zprofile
 ln -sf "$DOTFILES/zed/settings.json" ~/.config/zed/settings.json
 ln -sf "$DOTFILES/claude/settings.json" ~/.claude/settings.json
 ln -sf "$DOTFILES/claude/statusline-command.sh" ~/.claude/statusline-command.sh
 
-mkdir -p "$HOME/Library/Application Support/Code/User"
-ln -sf "$DOTFILES/vscode/settings.json" "$HOME/Library/Application Support/Code/User/settings.json"
+if [ "$(uname)" = "Darwin" ]; then
+    VSCODE_DIR="$HOME/Library/Application Support/Code/User"
+else
+    VSCODE_DIR="$HOME/.config/Code/User"
+fi
+mkdir -p "$VSCODE_DIR"
+ln -sf "$DOTFILES/vscode/settings.json" "$VSCODE_DIR/settings.json"
 
 sh "$DOTFILES/agent-skills/install.sh"
-
-echo "=== Setting up git credentials ==="
-gh auth setup-git

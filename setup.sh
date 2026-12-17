@@ -3,11 +3,17 @@ set -e
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
 
-bash "$DIR/scripts/cleanup_home.sh"
 bash "$DIR/scripts/folders.sh"
-bash "$DIR/scripts/packages.sh"
-bash "$DIR/scripts/auth.sh"
-bash "$DIR/scripts/shell.sh"
+if [ "$(uname)" = "Darwin" ]; then
+    # Mac: Homebrew packages; zsh is already the default shell
+    bash "$DIR/scripts/packages_mac.sh"
+    eval "$(/opt/homebrew/bin/brew shellenv)"
+    bash "$DIR/scripts/auth.sh"
+else
+    bash "$DIR/scripts/packages.sh"
+    bash "$DIR/scripts/auth.sh"
+    bash "$DIR/scripts/shell.sh"
+fi
 bash "$DIR/scripts/dotfiles.sh"
 
 echo "=== Done! ==="

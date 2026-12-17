@@ -1,17 +1,19 @@
 # Dotfiles
 
-Personal configuration files for Linux (Ubuntu/Debian) machines.
+Personal configuration files for Linux (Ubuntu/Debian) and Apple Silicon Macs.
 
 ## What's included
 
 - **kitty** — terminal emulator config + theme
 - **fish** — shell config
+- **zsh** — shell config
 - **git** — global gitconfig
-- **starship** — prompt config
+- **starship** — prompt config (`starship.toml` for fish, `starship-plain.toml` without icons for zsh)
 - **yazi** — file manager config + theme
 - **zed** — editor settings
 - **claude** — Claude Code settings
 - **agent-skills** — shared personal skills symlinked to Antigravity, Claude Code, and Codex
+- **Brewfile** — Homebrew packages for Macs
 - **scripts** — setup and utility scripts
 
 ## New machine setup
@@ -21,7 +23,9 @@ git clone https://github.com/rafavferraz/dotfiles.git ~/code/dotfiles
 bash ~/code/dotfiles/setup.sh
 ```
 
-This creates the folder structure, installs packages, symlinks configs, and sets fish as the default shell.
+This creates the folder structure, installs packages, and symlinks configs. Linux uses `apt` and sets fish as the default shell; Macs use the `Brewfile` and keep zsh.
+
+To refresh the package list on a Mac, run `brew bundle dump --file=-` and copy over what changed.
 
 ### NVIDIA GPU machines (Linux)
 

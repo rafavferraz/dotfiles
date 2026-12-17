@@ -2,9 +2,10 @@
 
 if ! command -v yazi &>/dev/null; then
     echo "=== Installing yazi ==="
-    curl -fLo /tmp/yazi.zip https://github.com/sxyazi/yazi/releases/latest/download/yazi-x86_64-unknown-linux-gnu.zip
+    YAZI="yazi-$(uname -m)-unknown-linux-gnu"
+    curl -fLo /tmp/yazi.zip "https://github.com/sxyazi/yazi/releases/latest/download/$YAZI.zip"
     unzip -o /tmp/yazi.zip -d /tmp/yazi
-    sudo mv /tmp/yazi/yazi-x86_64-unknown-linux-gnu/yazi /usr/local/bin/
+    sudo mv "/tmp/yazi/$YAZI/yazi" "/tmp/yazi/$YAZI/ya" /usr/local/bin/
     rm -rf /tmp/yazi /tmp/yazi.zip
 fi
 
