@@ -23,7 +23,7 @@
   "effortLevel": "xhigh",
   "modelSettings": {
     "claude-fable-5-2": {
-      "effortLevel": "high",
+      "effortLevel": "medium",
       "autoCompactWindow": 700000
     },
     "claude-opus-5-5": {
@@ -56,5 +56,10 @@
     }
   },
   "autoMemoryEnabled": false,
-  "skipDangerousModePermissionPrompt": true
+  "skipDangerousModePermissionPrompt": true,
+  "voiceEnabled": true,
+  "voice": {
+    "enabled": true,
+    "mode": "hold"
+  }
 }
