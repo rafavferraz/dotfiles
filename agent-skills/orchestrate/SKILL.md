@@ -59,22 +59,58 @@ variants. Track the reference, entry state (fragment, query or selection),
 active variant and save destination separately.
 Even a repo file named `scratch` is a reference until a save is authorized.
 
+### Fonts for all mocks and previews
+
+Find the repo's font stylesheet or local font files and preserve the project's
+family, weight and style mappings. Include the paths and these rules in every
+build, revision, repair and save brief.
+
+- Reuse the stylesheet or link the files with `@font-face`. Never embed font
+  bytes in HTML, CSS or JS (including Base64 data URLs), copy font files into
+  the mock or fetch fonts from a CDN.
+- Use relative URLs from the referencing CSS or HTML. Temporary files outside
+  the repo may use absolute `file:` URLs. Rebase them when saving into the repo.
+- Check that the expected faces load and generated files contain no embedded
+  fonts. If the inline viewer blocks local fonts, use the project's fallback
+  stack there, recheck wrapping and clipping, and disclose the substitution.
+  Keep repository fonts in the full-size mock.
+
 ### Repeat for the initial design and every requested change
 
-1. **Astra** (default `high`) supplies the four UI options and recommendation.
-   For targeted feedback, revise only the specified options, carry the others
-   forward under the same letters and confirm or update the recommendation.
-   Reopen all four directions when the user requests a new exploration.
-2. **Opus** builds or updates one interactive comparison outside the repo
-   unless `--no-preview` is set (see Modifiers).
-   Keep prior revisions available for comparison or reuse.
-3. **Parent** checks and renders the comparison (§1 Preview), identifies the
-   revision and relays the Designer's pick and reason. Only interactive runs
-   wait for feedback.
+**Baseline.** Start r1 from the current UI or conventional baseline. For each
+later round, use the option the user selected or asked to refine in the
+immediately preceding round. If none, use that round's recommendation.
+Revisit an older design only on request. Letters are local to each round.
+
+**Deferred decisions.** Give each explicitly postponed decision its own
+toggle in every revision mock until the user resolves it. Its alternatives
+never occupy an A–D slot. For example, a Tabs / Menu toggle lets the user
+try both controls in each of four fresh designs. Toggling, picking a design
+or using `--auto` leaves the decision open. Once resolved, apply the choice
+across all four and remove that toggle.
+
+1. **Astra** (default `high`) proposes four fresh options from the same
+   baseline every round, even for feedback targeting one option. A and B
+   refine it in two distinct ways. C and D each rethink its information
+   structure or workflow. Apply feedback and settled decisions to all four,
+   specify how each deferred alternative works in each design, explain
+   each change from the baseline and recommend one current option.
+2. **Parent** checks the four proposals against the feedback and any previous
+   round. With the toggles held fixed, all four designs must still be
+   distinct. Return recycled designs, missed feedback or missing alternatives
+   to Astra for correction.
+3. **Opus** builds all four current proposals in one interactive comparison
+   outside the repo unless `--no-preview` is set (see Modifiers). Keep prior
+   revisions available separately.
+4. **Parent** checks and renders the comparison (§1 Preview) and relays the
+   current pick and reason. In preview or text, identify the baseline
+   (e.g. `r3 based on r2·D`) and list any deferred choices. Only interactive
+   runs wait for feedback.
 
 Pass both delegates Sol’s findings, the active preview path, entry state,
-revision, variant choices, prior decisions, exact feedback, flags, efforts
-and sources. Give Opus Astra's latest changes. Answer questions without editing.
+revision, baseline revision and option, variant choices, settled and deferred
+decisions, exact feedback, flags, efforts and sources. Give Opus all four
+current specs and Astra's recommendation. Answer questions without editing.
 A request for changes starts another round, even if it includes conditional approval.
 
 ### Approval and save
@@ -85,7 +121,8 @@ Once the choice and requested destination are clear, save without asking
 twice. With no save request, keep the artifact outside the repo and give its
 path. Clarify ambiguous interactive selections or targets before writing.
 
-Send **Opus** the selected revision, option and exact target. Save only that
+Send **Opus** the selected revision, option, deferred choices and exact target.
+Report any still-provisional choices when saving. Save only the selected
 option without the comparison controls or recommendation unless the user
 requests the comparison itself. Preserve the design and behavior at native size.
 Keep stable IDs and update required mappings, index entries, flow links
@@ -97,7 +134,8 @@ mock mode. Production work requires its own request and follows §6.
 ### Modifiers
 
 - `--no-preview` replaces the comparison build and render with all four options
-  and the recommendation in text. Wait for a choice only in interactive mode.
+  and the recommendation in text. List deferred alternatives separately.
+  Wait for a choice only in interactive mode.
   Have Opus build and verify only the selected option.
 - `--auto` uses the user's choice or defaults to the Designer's recommendation.
   Proceed without pausing. Keep all four in the final comparison when shown.
@@ -111,15 +149,21 @@ mock mode. Production work requires its own request and follows §6.
 
 Show all four working designs in one interactive HTML mock. Use a compact,
 keyboard-accessible A–D switcher with names and groups (Improvements and New
-ideas). Open on the user's selected or specifically revised option, otherwise
-the recommendation. Keep the Designer's recommendation and reason visible
+ideas). Open on the current round's recommendation unless the user selects
+another option in this round. Keep the recommendation and reason visible
 inside the mock while switching.
 Label the recommended option in text and distinguish it from the active one.
 Keep these review controls outside the design's layout.
 
-Use self-contained inline CSS and JS with interactive states, no CDN requests,
-transparent outer elements, no outer frame, title or side padding, and fluid
-width within 728 px. Include only needed tokens. Avoid viewport height units
+Place labeled, keyboard-accessible decision toggles beside the A–D switcher.
+Changing a toggle updates the active design in place and preserves the other
+toggles. Switching designs retains all toggle values. Keep each deferred
+choice available across revisions and treat the displayed value as provisional.
+
+Inline the preview CSS and JS, keeping font files linked as above. Support
+interactive states without CDN requests. Use transparent outer elements,
+no outer frame, title or side padding, and fluid width within 728 px.
+Include only needed tokens. Avoid viewport height units
 and `height: 100%` on `html` or `body`. Keep these display constraints out
 of saved layouts. Use a separate inline view when a full-size file needs it.
 Initialize the temporary preview in the requested view, even when a bare file
@@ -127,8 +171,10 @@ path opens a different default. Preserve the saved file's normal startup and
 deep links. Verify the requested state in the rendered preview.
 
 In the parent thread, run `html_preview(path=...)`. In a temporary test copy,
-script activation of each switch. Verify each reveals its intended design
-and the visible pick and rationale still match the Designer's handoff. Check
+script activation of each switch. Test every deferred alternative on A–D.
+Verify the design changes as specified, the active letter stays put when
+toggling, and toggle values persist when switching designs. Check that the
+visible pick and rationale still match the Designer's handoff. Check
 grouping, overflow, fidelity and console errors. Send failures to Opus for one
 repair and recheck. If still broken, report the gap and present the verified
 four options and recommendation in text. Render a working comparison with
